@@ -1,0 +1,1052 @@
+openapi: 3.1.0
+info:
+  title: SMSEveryone REST API
+  version: 1.0.0
+  description: >
+    REST API for SMSEveryone SMS gateway. Provides endpoints for sending and managing
+    SMS campaigns, checking delivery status, retrieving replies, managing opt-outs,
+    contact lists (CRM), account settings, and credits.
+  contact:
+    name: SMSEveryone
+    url: https://smseveryone.com
+
+servers:
+  - url: https://smseveryone.com/api
+    description: Production
+
+security:
+  - basicAuth: []
+
+paths:
+  /campaign:
+    post:
+      operationId: campaign
+      summary: Manage SMS campaigns
+      description: >
+        Send, schedule, modify, delete, pause, unpause, or check status of SMS campaigns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampaignRequest'
+            examples:
+              create:
+                summary: Create a new campaign
+                value:
+                  Action: create
+                  Message: "Hello, this is a test message."
+                  Originator: "MyBrand"
+                  Destinations:
+                    - "61400123456"
+                    - "61400654321"
+                  Reference: "order-12345"
+              createScheduled:
+                summary: Schedule a campaign
+                value:
+                  Action: create
+                  Message: "Scheduled reminder"
+                  Originator: "MyBrand"
+                  Destinations:
+                    - "61400123456"
+                  TimeScheduled: "202508301300"
+              createWithCrmIds:
+                summary: Send to contact lists
+                value:
+                  Action: create
+                  Message: "Saturday special!"
+                  Originator: "MyBrand"
+                  CrmIds:
+                    - 123
+                    - 456
+              modify:
+                summary: Modify a scheduled campaign
+                value:
+                  Action: modify
+                  CampaignId: "11967222"
+                  Message: "Updated message content"
+                  TimeScheduled: "202509011000"
+              delete:
+                summary: Delete a campaign
+                value:
+                  Action: delete
+                  CampaignId: "11967222"
+              status:
+                summary: Check campaign status
+                value:
+                  Action: status
+                  CampaignId: "11967222"
+              pause:
+                summary: Pause a campaign
+                value:
+                  Action: pause
+                  CampaignId: "11967222"
+              unpause:
+                summary: Unpause a campaign
+                value:
+                  Action: unpause
+                  CampaignId: "11967222"
+      responses:
+        '200':
+          description: Campaign operation completed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CampaignCreateResponse'
+                  - $ref: '#/components/schemas/CampaignActionResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                createSuccess:
+                  summary: Successful campaign creation
+                  value:
+                    Code: 0
+                    CampaignId: 11967222
+                    Messages: 5
+                    Segments: 1
+                    Credits: 5
+                statusSuccess:
+                  summary: Successful status check
+                  value:
+                    Message: "Scheduled"
+                    Code: 0
+                noDestinations:
+                  summary: No valid destinations
+                  value:
+                    Message: "No valid destination number(s) specified"
+                    Code: -111
+                noMessage:
+                  summary: No message text
+                  value:
+                    Message: "No message text"
+                    Code: -117
+                insufficientCredits:
+                  summary: Insufficient credits
+                  value:
+                    Message: "Insufficient credits"
+                    Code: -202
+        '401':
+          description: Authentication failed
+
+  /DRStatus:
+    post:
+      operationId: drStatus
+      summary: Check delivery receipt status
+      description: >
+        Check delivery status of a campaign or a specific message within a campaign.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DRStatusRequest'
+            examples:
+              campaignStatus:
+                summary: Check all destinations in a campaign
+                value:
+                  CampaignId: "11967215"
+              singleDestination:
+                summary: Check a specific destination
+                value:
+                  CampaignId: "11967215"
+                  Destination: "61400123456"
+      responses:
+        '200':
+          description: Delivery status retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/DRStatusResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                success:
+                  summary: Delivery status response
+                  value:
+                    CampaignId: 11967215
+                    Count: 1
+                    Destinations:
+                      - Destination: "61400123456"
+                        TimeStamp: "2020-07-28T11:06:02"
+                        Status:
+                          DeliveryReceiptStatusId: 1
+                          Code: 0
+        '401':
+          description: Authentication failed
+
+  /replies:
+    post:
+      operationId: replies
+      summary: Retrieve SMS replies
+      description: >
+        Retrieve inbound SMS replies. Messages are marked as retrieved unless
+        the Test flag is set to true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepliesRequest'
+            examples:
+              allRecent:
+                summary: Get all unretrieved replies
+                value: {}
+              testMode:
+                summary: Preview without marking as retrieved
+                value:
+                  Test: true
+                  Days: 3
+              dateRange:
+                summary: Filter by date range
+                value:
+                  DateStart: "2025-01-01"
+                  DateEnd: "2025-01-31"
+              byOriginator:
+                summary: Filter by specific sender
+                value:
+                  Originator: "61400123456"
+                  Days: 7
+      responses:
+        '200':
+          description: Replies retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/RepliesResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                success:
+                  summary: Replies found
+                  value:
+                    Count: 2
+                    Messages:
+                      - Received: "2020-07-27T10:01:10"
+                        Originator: "61400123456"
+                        Recipient: "61400190444"
+                        MessageText: "Thanks"
+                        ReferenceId: "4499850"
+        '401':
+          description: Authentication failed
+
+  /RetrieveUserSettings:
+    post:
+      operationId: retrieveUserSettings
+      summary: Get account information
+      description: >
+        Retrieve account settings including user ID, feature flags, and credit balance.
+        Send an empty JSON object as the request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            examples:
+              empty:
+                summary: Empty request body
+                value: {}
+      responses:
+        '200':
+          description: Account settings retrieved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/UserSettingsResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                success:
+                  summary: Account settings
+                  value:
+                    UserId: 9999
+                    AllowUnicode: true
+                    AllowInternational: false
+                    Credits: 116
+                    Code: 0
+        '401':
+          description: Authentication failed
+
+  /optouts:
+    post:
+      operationId: optouts
+      summary: Manage opt-out database
+      description: >
+        Add, delete, or list numbers in the opt-out database. Numbers in the opt-out
+        list are automatically excluded from campaign sends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OptoutsRequest'
+            examples:
+              add:
+                summary: Add numbers to opt-out list
+                value:
+                  Action: add
+                  Originator:
+                    - "61400555555"
+                    - "61400666666"
+              delete:
+                summary: Remove numbers from opt-out list
+                value:
+                  Action: delete
+                  Originator:
+                    - "61400555555"
+              list:
+                summary: List all opt-outs
+                value:
+                  Action: list
+      responses:
+        '200':
+          description: Opt-out operation completed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/OptoutsActionResponse'
+                  - $ref: '#/components/schemas/OptoutsListResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                addSuccess:
+                  summary: Numbers added to opt-out list
+                  value:
+                    Message: "Origins added"
+                    Code: 0
+                deleteSuccess:
+                  summary: Numbers removed from opt-out list
+                  value:
+                    Message: "Origins removed"
+                    Code: 0
+                listSuccess:
+                  summary: Opt-out list
+                  value:
+                    Count: 2
+                    OptOut:
+                      - Added: "2018-12-05 18:52:42"
+                        Originator: "61400555555"
+                        MessageText: ""
+                        Reason: "Client"
+        '401':
+          description: Authentication failed
+
+  /crm:
+    post:
+      operationId: crm
+      summary: Manage contact lists
+      description: >
+        Create, list, view details, append numbers to, remove numbers from, or
+        delete contact lists (CRM groups).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrmRequest'
+            examples:
+              list:
+                summary: List all contact lists
+                value:
+                  Action: list
+              listWithDeleted:
+                summary: List including deleted
+                value:
+                  Action: list
+                  Showdeleted: true
+              details:
+                summary: Get list details
+                value:
+                  Action: details
+                  CrmId: 710
+              create:
+                summary: Create a new list
+                value:
+                  Action: create
+                  Description: "Saturday Night SMS"
+              append:
+                summary: Add numbers to a list
+                value:
+                  Action: append
+                  CrmId: 710
+                  Records:
+                    - Number: "61400000001,61400000002"
+              remove:
+                summary: Remove numbers from a list
+                value:
+                  Action: remove
+                  CrmId: 710
+                  Records:
+                    - Number: "61400000001"
+              delete:
+                summary: Delete a contact list
+                value:
+                  Action: delete
+                  CrmId: 710
+      responses:
+        '200':
+          description: CRM operation completed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CrmListResponse'
+                  - $ref: '#/components/schemas/CrmDetailsResponse'
+                  - $ref: '#/components/schemas/CrmCreateResponse'
+                  - $ref: '#/components/schemas/CrmActionResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                listSuccess:
+                  summary: Contact lists
+                  value:
+                    Count: 4
+                    Groups:
+                      - CrmId: 123
+                        Description: "Saturday Night SMS"
+                        Count: 76
+                        ParentGroup: 0
+                        ActiveCampaign: 0
+                        Deleted: ""
+                detailsSuccess:
+                  summary: List details
+                  value:
+                    CrmId: 710
+                    Description: "Staff List"
+                    Count: 6
+                    Records:
+                      - Number: "61400000000"
+                createSuccess:
+                  summary: List created
+                  value:
+                    CrmId: 2496
+                    Message: "CRM created"
+                appendSuccess:
+                  summary: Numbers added
+                  value:
+                    Message: "Added 1 number"
+                    Code: 0
+        '401':
+          description: Authentication failed
+
+  /credits:
+    post:
+      operationId: credits
+      summary: Add credits to a sub-account
+      description: >
+        Add credits to a sub-account. Requires pre-approval from SMSEveryone
+        before this endpoint can be used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditsRequest'
+            examples:
+              addCredits:
+                summary: Add 100 credits
+                value:
+                  action: add
+                  credits: 100
+      responses:
+        '200':
+          description: Credits operation completed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CreditsResponse'
+                  - $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                success:
+                  summary: Credits added
+                  value:
+                    Credits: 8488
+                    Code: 0
+                notAllowed:
+                  summary: Not authorised to add credits
+                  value:
+                    Message: "Not allowed to add credits"
+                    Code: -129
+        '401':
+          description: Authentication failed
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: >
+        HTTP Basic Authentication. Encode your username and password as
+        base64(username:password) and pass in the Authorization header.
+
+  schemas:
+    # ──────────────────────────────────────────────
+    # Campaign
+    # ──────────────────────────────────────────────
+    CampaignRequest:
+      type: object
+      required:
+        - Action
+      properties:
+        Action:
+          type: string
+          enum:
+            - create
+            - modify
+            - delete
+            - status
+            - pause
+            - unpause
+          description: The campaign operation to perform.
+        Message:
+          type: string
+          maxLength: 2000
+          description: The SMS message content.
+        Originator:
+          type: string
+          description: >
+            Sender ID. Must be a registered originator on your account.
+            Required when Action is create.
+        Destinations:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1000
+          description: >
+            Array of destination mobile numbers in MSISDN format without the
+            leading + (e.g. 61400123456). Required when Action is create
+            (unless CrmIds is provided).
+        TimeScheduled:
+          type: string
+          pattern: '^\d{12}$'
+          description: >
+            Schedule the campaign for future delivery. Format YYYYMMDDHHMM
+            (e.g. 202508301300).
+        Reference:
+          type: string
+          maxLength: 128
+          description: Your unique reference identifier for the campaign.
+        CrmIds:
+          type: array
+          items:
+            type: integer
+          description: >
+            Contact list IDs to send to. Can be used instead of or in
+            addition to Destinations.
+        CampaignId:
+          type: string
+          description: >
+            The campaign identifier. Required for modify, delete, status,
+            pause, and unpause actions.
+
+    CampaignCreateResponse:
+      type: object
+      properties:
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+        CampaignId:
+          type: integer
+          description: The unique identifier assigned to the created campaign.
+          examples:
+            - 11967222
+        Messages:
+          type: integer
+          description: Total number of messages in the campaign.
+          examples:
+            - 5
+        Segments:
+          type: integer
+          description: Number of SMS segments per message.
+          examples:
+            - 1
+        Credits:
+          type: integer
+          description: Total credits consumed by the campaign.
+          examples:
+            - 5
+
+    CampaignActionResponse:
+      type: object
+      properties:
+        Message:
+          type: string
+          description: Status or confirmation message.
+          examples:
+            - "Scheduled"
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    # ──────────────────────────────────────────────
+    # Delivery Receipt Status
+    # ──────────────────────────────────────────────
+    DRStatusRequest:
+      type: object
+      required:
+        - CampaignId
+      properties:
+        CampaignId:
+          type: string
+          description: The campaign identifier to check delivery status for.
+        Destination:
+          type: string
+          description: >
+            Optional specific MSISDN to check. If omitted, all destinations
+            in the campaign are returned.
+
+    DRStatusResponse:
+      type: object
+      properties:
+        CampaignId:
+          type: integer
+          description: The campaign identifier.
+          examples:
+            - 11967215
+        Count:
+          type: integer
+          description: Number of destination records returned.
+          examples:
+            - 1
+        Destinations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DRDestination'
+
+    DRDestination:
+      type: object
+      properties:
+        Destination:
+          type: string
+          description: The destination MSISDN.
+          examples:
+            - "61400123456"
+        TimeStamp:
+          type: string
+          format: date-time
+          description: Timestamp of the delivery receipt.
+          examples:
+            - "2020-07-28T11:06:02"
+        Status:
+          $ref: '#/components/schemas/DRDestinationStatus'
+
+    DRDestinationStatus:
+      type: object
+      properties:
+        DeliveryReceiptStatusId:
+          type: integer
+          enum:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
+          description: >
+            Delivery receipt status identifier.
+
+            | ID | Status |
+            |----|--------|
+            | 1 | Delivered |
+            | 2 | Failed |
+            | 3 | Rejected |
+            | 4 | Expired |
+            | 5 | Aborted |
+            | 6 | Queued |
+            | 7 | Dispatched |
+            | 8 | No DR |
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    # ──────────────────────────────────────────────
+    # Replies
+    # ──────────────────────────────────────────────
+    RepliesRequest:
+      type: object
+      properties:
+        Test:
+          type: boolean
+          description: >
+            When true, replies are not marked as retrieved. Useful for
+            previewing without consuming messages.
+        Days:
+          type: integer
+          maximum: 7
+          description: Number of days to look back for replies (max 7).
+        DateStart:
+          type: string
+          format: date
+          description: Start date filter in YYYY-MM-DD format.
+        DateEnd:
+          type: string
+          format: date
+          description: End date filter in YYYY-MM-DD format.
+        Originator:
+          type: string
+          description: Filter replies by a specific sender MSISDN.
+
+    RepliesResponse:
+      type: object
+      properties:
+        Count:
+          type: integer
+          description: Number of reply messages returned.
+          examples:
+            - 2
+        Messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplyMessage'
+
+    ReplyMessage:
+      type: object
+      properties:
+        Received:
+          type: string
+          format: date-time
+          description: Timestamp when the reply was received.
+          examples:
+            - "2020-07-27T10:01:10"
+        Originator:
+          type: string
+          description: The sender's MSISDN.
+          examples:
+            - "61400123456"
+        Recipient:
+          type: string
+          description: The recipient MSISDN (your number).
+          examples:
+            - "61400190444"
+        MessageText:
+          type: string
+          description: The reply message content.
+          examples:
+            - "Thanks"
+        ReferenceId:
+          type: string
+          description: Reference identifier linking to the original campaign.
+          examples:
+            - "4499850"
+
+    # ──────────────────────────────────────────────
+    # User Settings
+    # ──────────────────────────────────────────────
+    UserSettingsResponse:
+      type: object
+      properties:
+        UserId:
+          type: integer
+          description: Your account user ID.
+          examples:
+            - 9999
+        AllowUnicode:
+          type: boolean
+          description: Whether unicode SMS messages are enabled.
+          examples:
+            - true
+        AllowInternational:
+          type: boolean
+          description: Whether international destinations are enabled.
+          examples:
+            - false
+        Credits:
+          type: integer
+          description: Current credit balance.
+          examples:
+            - 116
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    # ──────────────────────────────────────────────
+    # Opt-outs
+    # ──────────────────────────────────────────────
+    OptoutsRequest:
+      type: object
+      required:
+        - Action
+      properties:
+        Action:
+          type: string
+          enum:
+            - add
+            - delete
+            - list
+          description: The opt-out operation to perform.
+        Originator:
+          type: array
+          items:
+            type: string
+          description: >
+            Array of MSISDNs to add or remove from the opt-out list.
+            Required for add and delete actions.
+
+    OptoutsActionResponse:
+      type: object
+      properties:
+        Message:
+          type: string
+          description: Confirmation message.
+          examples:
+            - "Origins added"
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    OptoutsListResponse:
+      type: object
+      properties:
+        Count:
+          type: integer
+          description: Number of opt-out records.
+          examples:
+            - 2
+        OptOut:
+          type: array
+          items:
+            $ref: '#/components/schemas/OptOutRecord'
+
+    OptOutRecord:
+      type: object
+      properties:
+        Added:
+          type: string
+          description: Date and time the opt-out was added.
+          examples:
+            - "2018-12-05 18:52:42"
+        Originator:
+          type: string
+          description: The opted-out MSISDN.
+          examples:
+            - "61400555555"
+        MessageText:
+          type: string
+          description: The message that triggered the opt-out, if any.
+          examples:
+            - ""
+        Reason:
+          type: string
+          description: Reason for the opt-out.
+          examples:
+            - "Client"
+
+    # ──────────────────────────────────────────────
+    # CRM (Contact Lists)
+    # ──────────────────────────────────────────────
+    CrmRequest:
+      type: object
+      required:
+        - Action
+      properties:
+        Action:
+          type: string
+          enum:
+            - list
+            - details
+            - create
+            - append
+            - remove
+            - delete
+          description: The CRM operation to perform.
+        CrmId:
+          type: integer
+          description: >
+            The contact list identifier. Required for details, append,
+            remove, and delete actions.
+        Description:
+          type: string
+          description: Name or description for the contact list. Used with create action.
+        Records:
+          type: array
+          items:
+            $ref: '#/components/schemas/CrmRecord'
+          description: >
+            Array of record objects containing numbers. The Number field
+            accepts comma-separated MSISDNs. Used with append and remove actions.
+        Showdeleted:
+          type: boolean
+          description: Include deleted lists in the response. Used with list action.
+
+    CrmRecord:
+      type: object
+      properties:
+        Number:
+          type: string
+          description: >
+            One or more MSISDNs as a comma-separated string
+            (e.g. "61400000001,61400000002").
+
+    CrmListResponse:
+      type: object
+      properties:
+        Count:
+          type: integer
+          description: Number of contact lists.
+          examples:
+            - 4
+        Groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/CrmGroup'
+
+    CrmGroup:
+      type: object
+      properties:
+        CrmId:
+          type: integer
+          description: The contact list identifier.
+          examples:
+            - 123
+        Description:
+          type: string
+          description: Name or description of the contact list.
+          examples:
+            - "Saturday Night SMS"
+        Count:
+          type: integer
+          description: Number of contacts in the list.
+          examples:
+            - 76
+        ParentGroup:
+          type: integer
+          description: Parent group identifier. 0 indicates a top-level group.
+          examples:
+            - 0
+        ActiveCampaign:
+          type: integer
+          description: Number of active campaigns using this list.
+          examples:
+            - 0
+        Deleted:
+          type: string
+          description: Deletion timestamp, empty if not deleted.
+          examples:
+            - ""
+
+    CrmDetailsResponse:
+      type: object
+      properties:
+        CrmId:
+          type: integer
+          description: The contact list identifier.
+          examples:
+            - 710
+        Description:
+          type: string
+          description: Name or description of the contact list.
+          examples:
+            - "Staff List"
+        Count:
+          type: integer
+          description: Number of contacts in the list.
+          examples:
+            - 6
+        Records:
+          type: array
+          items:
+            $ref: '#/components/schemas/CrmRecord'
+
+    CrmCreateResponse:
+      type: object
+      properties:
+        CrmId:
+          type: integer
+          description: The identifier assigned to the new contact list.
+          examples:
+            - 2496
+        Message:
+          type: string
+          description: Confirmation message.
+          examples:
+            - "CRM created"
+
+    CrmActionResponse:
+      type: object
+      properties:
+        Message:
+          type: string
+          description: Confirmation message.
+          examples:
+            - "Added 1 number"
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    # ──────────────────────────────────────────────
+    # Credits
+    # ──────────────────────────────────────────────
+    CreditsRequest:
+      type: object
+      required:
+        - action
+        - credits
+      properties:
+        action:
+          type: string
+          enum:
+            - add
+          description: The credits operation. Currently only "add" is supported.
+        credits:
+          type: integer
+          minimum: 1
+          description: Number of credits to add to the sub-account.
+
+    CreditsResponse:
+      type: object
+      properties:
+        Credits:
+          type: integer
+          description: Updated credit balance after the operation.
+          examples:
+            - 8488
+        Code:
+          type: integer
+          description: Result code. 0 indicates success.
+          examples:
+            - 0
+
+    # ──────────────────────────────────────────────
+    # Shared / Error
+    # ──────────────────────────────────────────────
+    ErrorResponse:
+      type: object
+      properties:
+        Message:
+          type: string
+          description: >
+            Human-readable error message describing what went wrong.
+        Code:
+          type: integer
+          description: >
+            Error code indicating the type of failure.
+
+            | Code | Meaning |
+            |------|---------|
+            | 0 | Success |
+            | -2 | Account suspended |
+            | -111 | No valid destinations |
+            | -117 | No message text |
+            | -122 | Invalid action |
+            | -126 | Malformed JSON |
+            | -129 | Not allowed to add credits |
+            | -202 | Insufficient credits |
+            | -500 to -506 | Gateway errors |
+          examples:
+            - -111
